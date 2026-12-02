@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#059669" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>DeniTrack — M-Pesa Credit Ledger</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --emerald: #10b981;
+      --emerald-dark: #059669;
+      --amber: #f59e0b;
+      --rose: #f43f5e;
+    }
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 16px; max-width: 680px; margin: 0 auto; }
+    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+    h1 { font-size: 1.35rem; margin: 0; color: var(--emerald); }
+    .badge { font-size: 0.72rem; background: rgba(16,185,129,0.15); color: var(--emerald); padding: 4px 10px; border-radius: 999px; border: 1px solid rgba(16,185,129,0.3); }
+    .stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 18px; }
+    .stat-card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 12px; }
+    .stat-label { font-size: 0.75rem; color: var(--muted); }
+    .stat-val { font-size: 1.15rem; font-weight: 700; margin-top: 4px; }
+    .panel { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px; margin-bottom: 16px; }
+    .panel h2 { font-size: 0.95rem; margin: 0 0 10px 0; }
+    input, textarea, select { width: 100%; background: #0f172a; border: 1px solid var(--border); color: var(--text); padding: 10px; border-radius: 8px; margin-bottom: 8px; font-size: 0.9rem; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    button { background: var(--emerald-dark); color: white; border: none; padding: 10px 14px; border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 0.88rem; }
+    button.secondary { background: #334155; }
+    button.danger { background: var(--rose); padding: 6px 10px; font-size: 0.78rem; }
+    .client-card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px; margin-bottom: 10px; }
+    .client-top { display: flex; justify-content: space-between; align-items: flex-start; }
+    .client-name { font-weight: 700; font-size: 1rem; }
+    .client-meta { font-size: 0.8rem; color: var(--muted); margin-top: 2px; }
+    .pill { font-size: 0.72rem; padding: 3px 8px; border-radius: 999px; font-weight: 600; }
+    .pill.unpaid { background: rgba(244,63,94,0.18); color: #fda4af; }
+    .pill.partial { background: rgba(245,158,11,0.18); color: #fcd34d; }
+    .pill.settled { background: rgba(16,185,129,0.18); color: #6ee7b7; }
+    .amounts { display: flex; justify-content: space-between; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); font-size: 0.85rem; }
+    .actions { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+    .tx-list { margin-top: 8px; font-size: 0.78rem; color: var(--muted); background: #0f172a; padding: 8px; border-radius: 8px; }
+    #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--emerald-dark); color: white; padding: 10px 18px; border-radius: 999px; font-size: 0.85rem; display: none; z-index: 99; box-shadow: 0 8px 20px rgba(0,0,0,0.4); }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>DeniTrack</h1>
+      <div style="font-size:0.75rem;color:var(--muted)">Offline Credit & M-Pesa Auto-Ledger</div>
+    </div>
+    <span class="badge" id="modeBadge">Standalone Mode</span>
+  </header>
+
+  <div class="stats">
+    <div class="stat-card">
+      <div class="stat-label">Outstanding Deni</div>
+      <div class="stat-val" style="color:#fda4af" id="statBalance">KES 0</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Collected via M-Pesa</div>
+      <div class="stat-val" style="color:#6ee7b7" id="statPaid">KES 0</div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>+ Add Credit / Service Entry</h2>
+    <div class="row">
+      <input id="cName" placeholder="Client Full Name (e.g. John Kamau)" />
+      <input id="cPhone" placeholder="Phone (0712345678)" type="tel" />
+    </div>
+    <div class="row">
+      <input id="cService" placeholder="Service / Item Credited" />
+      <input id="cAmount" placeholder="Amount (KES)" type="number" />
+    </div>
+    <button onclick="addCredit()" style="width:100%">Save Credit Record</button>
+  </div>
+
+  <div class="panel">
+    <h2>Paste or Test Incoming M-Pesa SMS</h2>
+    <textarea id="smsInput" rows="2" placeholder="Paste M-Pesa SMS here e.g. QGH7K9L2M1 Confirmed. You have received Ksh1,500.00 from JOHN KAMAU 0712345678 on 2/12/26 at 6:30 PM..."></textarea>
+    <div style="display:flex;gap:8px">
+      <button onclick="processManualSms()" style="flex:1">Auto-Deduct Payment</button>
+      <button class="secondary" onclick="simulateSms()">Simulate SMS</button>
+    </div>
+  </div>
+
+  <div id="clientList"></div>
+  <div id="toast"></div>
+
+  <script>
+    const isNative = typeof window.AndroidNative !== 'undefined';
+    if (isNative) {
+      document.getElementById('modeBadge').textContent = 'Native Android SMS Active';
+    }
+
+    function normalizePhone(p) {
+      const d = (p || '').replace(/\D/g, '');
+      if (d.startsWith('254') && d.length === 12) return '0' + d.slice(3);
+      if ((d.startsWith('7') || d.startsWith('1')) && d.length === 9) return '0' + d;
+      return d;
+    }
+
+    function loadClients() {
+      if (isNative) {
+        try { return JSON.parse(window.AndroidNative.getClientsJson() || '[]'); } catch(e) { return []; }
+      }
+      return JSON.parse(localStorage.getItem('denitrack_clients') || '[]');
+    }
+
+    function saveClients(list) {
+      if (isNative) {
+        window.AndroidNative.saveClientsJson(JSON.stringify(list));
+      } else {
+        localStorage.setItem('denitrack_clients', JSON.stringify(list));
+      }
+      render();
+    }
+
+    window.reloadFromNative = function() {
+      render();
+      showToast('Ledger updated automatically from M-Pesa SMS!');
+    };
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.style.display = 'block';
+      setTimeout(() => t.style.display = 'none', 3200);
+    }
+
+    function addCredit() {
+      const name = document.getElementById('cName').value.trim();
+      const phone = normalizePhone(document.getElementById('cPhone').value.trim());
+      const service = document.getElementById('cService').value.trim() || 'Service Credited';
+      const amount = parseFloat(document.getElementById('cAmount').value);
+
+      if (!name || !phone || isNaN(amount) || amount <= 0) {
+        showToast('Enter valid name, phone, and amount');
+        return;
+      }
+
+      const clients = loadClients();
+      const existing = clients.find(c => normalizePhone(c.phone) === phone);
+      if (existing) {
+        existing.total += amount;
+        existing.service += ', ' + service;
+      } else {
+        clients.unshift({
+          id: Date.now().toString(),
+          name,
+          phone,
+          service,
+          total: amount,
+          paid: 0,
+          payments: []
+        });
+      }
+
+      saveClients(clients);
+      document.getElementById('cName').value = '';
+      document.getElementById('cPhone').value = '';
+      document.getElementById('cService').value = '';
+      document.getElementById('cAmount').value = '';
+      showToast('Credit saved for ' + name);
+    }
+
+    function processManualSms() {
+      const raw = document.getElementById('smsInput').value.trim();
+      if (!raw) return;
+
+      if (isNative) {
+        const res = window.AndroidNative.parseSms(raw);
+        showToast(res);
+        render();
+        return;
+      }
+
+      const codeMatch = raw.match(/^([A-Z0-9]{10})\s+Confirmed\./i);
+      const amtMatch = raw.match(/received\s+Ksh\s*([0-9,]+(?:\.[0-9]{1,2})?)/i);
+      const senderMatch = raw.match(/from\s+([A-Z\s.'-]+?)\s+(0[17]\d{8}|254[17]\d{8})\s+on\b/i);
+
+      if (!codeMatch || !amtMatch || !senderMatch) {
+        showToast('Could not parse M-Pesa SMS format');
+        return;
+      }
+
+      const code = codeMatch[1].toUpperCase();
+      const amount = parseFloat(amtMatch[1].replace(/,/g, ''));
+      const senderName = senderMatch[1].trim();
+      const phone = normalizePhone(senderMatch[2]);
+
+      const usedCodes = JSON.parse(localStorage.getItem('denitrack_codes') || '[]');
+      if (usedCodes.includes(code)) {
+        showToast('Duplicate receipt ' + code + ' blocked');
+        return;
+      }
+
+      const clients = loadClients();
+      let client = clients.find(c => normalizePhone(c.phone) === phone)
+                || clients.find(c => c.name.toLowerCase() === senderName.toLowerCase());
+
+      if (!client) {
+        showToast('No matching debtor found for ' + senderName);
+        return;
+      }
+
+      client.paid += amount;
+      client.payments = client.payments || [];
+      client.payments.push({ code, amount, date: new Date().toLocaleString() });
+      usedCodes.push(code);
+      localStorage.setItem('denitrack_codes', JSON.stringify(usedCodes));
+      saveClients(clients);
+      document.getElementById('smsInput').value = '';
+      showToast('Auto-deducted KES ' + amount + ' from ' + client.name);
+    }
+
+    function simulateSms() {
+      const clients = loadClients();
+      const target = clients.find(c => (c.total - c.paid) > 0);
+      if (!target) {
+        showToast('Add an unpaid client first to simulate');
+        return;
+      }
+      const payAmt = Math.min(500, target.total - target.paid);
+      const randCode = 'Q' + Math.random().toString(36).substring(2, 11).toUpperCase();
+      document.getElementById('smsInput').value = `${randCode} Confirmed. You have received Ksh${payAmt.toFixed(2)} from ${target.name.toUpperCase()} ${target.phone} on 2/12/26 at 6:45 PM New M-PESA balance is Ksh14,250.00.`;
+      processManualSms();
+    }
+
+    function deleteClient(id) {
+      const clients = loadClients().filter(c => c.id !== id);
+      saveClients(clients);
+    }
+
+    function render() {
+      const clients = loadClients();
+      let totalBal = 0, totalPaid = 0;
+      const container = document.getElementById('clientList');
+      container.innerHTML = '';
+
+      clients.forEach(c => {
+        const bal = Math.max(0, c.total - c.paid);
+        totalBal += bal;
+        totalPaid += c.paid;
+
+        let status = 'unpaid', label = 'Unpaid';
+        if (bal === 0 && c.total > 0) { status = 'settled'; label = 'Settled'; }
+        else if (c.paid > 0) { status = 'partial'; label = 'Partial'; }
+
+        const waText = encodeURIComponent(`Hello ${c.name}, friendly reminder regarding your balance of KES ${bal.toLocaleString()} for ${c.service}. Thank you!`);
+        const waPhone = '254' + c.phone.slice(1);
+
+        const txHtml = (c.payments || []).map(p => `<div>• ${p.code}: KES ${p.amount} (${p.date})</div>`).join('');
+
+        container.innerHTML += `
+          <div class="client-card">
+            <div class="client-top">
+              <div>
+                <div class="client-name">${c.name}</div>
+                <div class="client-meta">${c.phone} • ${c.service}</div>
+              </div>
+              <span class="pill ${status}">${label}</span>
+            </div>
+            <div class="amounts">
+              <span>Credited: <b>KES ${c.total.toLocaleString()}</b></span>
+              <span>Paid: <b style="color:#6ee7b7">KES ${c.paid.toLocaleString()}</b></span>
+              <span>Bal: <b style="color:#fda4af">KES ${bal.toLocaleString()}</b></span>
+            </div>
+            ${txHtml ? `<div class="tx-list">${txHtml}</div>` : ''}
+            <div class="actions">
+              <a href="https://wa.me/${waPhone}?text=${waText}" target="_blank" style="text-decoration:none">
+                <button type="button" class="secondary">WhatsApp Reminder</button>
+              </a>
+              <button type="button" class="danger" onclick="deleteClient('${c.id}')">Delete</button>
+            </div>
+          </div>
+        `;
+      });
+
+      document.getElementById('statBalance').textContent = 'KES ' + totalBal.toLocaleString();
+      document.getElementById('statPaid').textContent = 'KES ' + totalPaid.toLocaleString();
+    }
+
+    render();
+  </script>
+</body>
+</html>
